@@ -1,4 +1,5 @@
-﻿# Python virtual environments
+﻿
+# Python virtual environments
 .venv/
 venv/
 env/
@@ -24,3 +25,14 @@ Thumbs.db
 # Temporary files
 *.log
 *.tmp
+
+# Experimental backup scripts
+experiments/*_backup.py
+experiments/*_pilot_backup.py
+experiments/*_144_backup.py
+
+# Experimental backup datasets
+results/*_backup.csv
+results/*_pilot_backup.csv
+results/*_144_backup.csv
+results/*_before_update.csv

@@ -1,0 +1,7 @@
+"pair_count","edge_probability","target","trial","graph_seed","exact_maximum_patients","randomized_decision","exact_decision","agreement","false_positive","false_negative"
+"10","0.15","4","1","1004027","3","False","False","True","False","False"
+"10","0.15","4","2","1004028","3","False","False","True","False","False"
+"10","0.15","4","8","1004034","3","False","False","True","False","False"
+"10","0.15","2","10","1004036","1","False","False","True","False","False"
+"10","0.15","3","10","1004036","1","False","False","True","False","False"
+"10","0.15","4","10","1004036","1","False","False","True","False","False"

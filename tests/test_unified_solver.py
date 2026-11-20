@@ -1,6 +1,8 @@
 import networkx as nx
 import pytest
+import kidneylink.unified_solver as unified_module
 
+from kidneylink.exact_solver import ExactSolution, ExchangeStructure
 from kidneylink.unified_solver import solve_kidney_exchange
 
 
@@ -127,5 +129,41 @@ def test_altruistic_donor_with_incoming_edge_rejected():
             target=1,
             max_cycle_length=2,
             max_path_length=2,
+            method="exact",
+        )
+
+def test_exact_solver_rejects_invalid_positive_witness(monkeypatch):
+
+    graph = create_two_way_exchange()
+
+    invalid_solution = ExactSolution(
+        maximum_patients=2,
+        structures=[
+            ExchangeStructure(
+                "cycle",
+                ("P1", "P2"),
+            )
+        ],
+    )
+
+    # Remove one compatibility edge.
+    graph.remove_edge("P2", "P1")
+
+    monkeypatch.setattr(
+        unified_module,
+        "solve_exact",
+        lambda **kwargs: invalid_solution,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="invalid",
+    ):
+        unified_module.solve_kidney_exchange(
+            graph=graph,
+            altruistic_donors=set(),
+            target=2,
+            max_cycle_length=2,
+            max_path_length=3,
             method="exact",
         )

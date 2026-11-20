@@ -1,0 +1,2 @@
+total_executions,randomized_yes,randomized_no,validated_yes,exact_comparisons,exact_feasible,exact_infeasible,false_positives,false_negatives,exact_agreement_percent
+720,689,31,689,186,155,31,0,0,100.0

@@ -182,3 +182,157 @@ def f(
             return True
 
     return False
+
+
+def find_colorful_cycle(
+    graph: nx.DiGraph,
+    coloring: Dict[Hashable, int],
+    required_colors: Set[int],
+    max_cycle_length: int,
+):
+    """Return the vertices of a colorful directed cycle, or None."""
+
+    k = len(required_colors)
+
+    if k < 2 or k > max_cycle_length:
+        return None
+
+    pairs = [
+        v for v, data in graph.nodes(data=True)
+        if data.get("node_type") == "pair"
+        and coloring[v] in required_colors
+    ]
+
+    allowed = set(pairs)
+
+    def search(start, current, path, used_colors):
+
+        if len(used_colors) == k:
+            if graph.has_edge(current, start):
+                return tuple(path)
+            return None
+
+        for nxt in graph.successors(current):
+
+            if nxt not in allowed or nxt in path:
+                continue
+
+            color = coloring[nxt]
+
+            if color not in required_colors:
+                continue
+
+            if color in used_colors:
+                continue
+
+            result = search(
+                start,
+                nxt,
+                path + [nxt],
+                used_colors | {color},
+            )
+
+            if result is not None:
+                return result
+
+        return None
+
+    for start in pairs:
+
+        result = search(
+            start,
+            start,
+            [start],
+            {coloring[start]},
+        )
+
+        if result is not None:
+            return result
+
+    return None
+
+
+def find_colorful_altruistic_path(
+    graph: nx.DiGraph,
+    altruistic_donors: Set[Hashable],
+    coloring: Dict[Hashable, int],
+    required_colors: Set[int],
+    patient_count: int,
+    max_path_length: int,
+):
+    """Return an altruistic donor path, or None."""
+
+    if patient_count < 1 or patient_count > max_path_length:
+        return None
+
+    if len(required_colors) != patient_count + 1:
+        return None
+
+    donors = set(altruistic_donors)
+
+    for donor in donors:
+
+        if donor not in graph:
+            raise ValueError(f"Unknown altruistic donor: {donor}")
+
+        if graph.nodes[donor].get("node_type") != "altruistic":
+            raise ValueError(f"Invalid altruistic donor: {donor}")
+
+        if graph.in_degree(donor) > 0:
+            raise ValueError(
+                f"Altruistic donor {donor} has incoming edges."
+            )
+
+    allowed_pairs = {
+        v for v, data in graph.nodes(data=True)
+        if data.get("node_type") == "pair"
+        and coloring[v] in required_colors
+    }
+
+    def search(current, path, used_colors, depth):
+
+        if depth == patient_count:
+            if used_colors == required_colors:
+                return tuple(path)
+            return None
+
+        for nxt in graph.successors(current):
+
+            if nxt not in allowed_pairs or nxt in path:
+                continue
+
+            color = coloring[nxt]
+
+            if color in used_colors:
+                continue
+
+            result = search(
+                nxt,
+                path + [nxt],
+                used_colors | {color},
+                depth + 1,
+            )
+
+            if result is not None:
+                return result
+
+        return None
+
+    for donor in donors:
+
+        donor_color = coloring[donor]
+
+        if donor_color not in required_colors:
+            continue
+
+        result = search(
+            donor,
+            [donor],
+            {donor_color},
+            0,
+        )
+
+        if result is not None:
+            return result
+
+    return None

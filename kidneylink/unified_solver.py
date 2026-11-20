@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Hashable, Literal, Optional, Set
+from kidneylink.solution_validation import validate_solution
 
 import networkx as nx
 
@@ -170,8 +171,28 @@ def solve_kidney_exchange(
             max_path_length=max_path_length,
         )
 
+        decision = solution.maximum_patients >= target
+
+        # Independently validate every positive result.
+        if decision:
+
+            is_valid = validate_solution(
+                graph=graph,
+                altruistic_donors=altruistic_donors,
+                structures=solution.structures,
+                target=target,
+                max_cycle_length=max_cycle_length,
+                max_path_length=max_path_length,
+            )
+
+            if not is_valid:
+                raise RuntimeError(
+                    "Exact solver returned an invalid "
+                    "kidney exchange solution."
+                )
+
         return KidneyLinkResult(
-            decision=solution.maximum_patients >= target,
+            decision=decision,
             method="exact",
             target=target,
             maximum_patients=solution.maximum_patients,
