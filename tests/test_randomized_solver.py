@@ -57,8 +57,14 @@ def test_impossible_instance_returns_no():
 
     assert result.decision is False
     assert result.status == "NO"
-    assert result.attempts == 5
+
+    # The solver detects that the target is impossible
+    # without performing randomized attempts.
+    assert result.attempts == 0
+    assert result.elapsed_seconds == 0.0
     assert result.successful_seed is None
+    assert result.structures is None
+    assert result.validation_passed is False
 
 
 def test_reproducible_results():

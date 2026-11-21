@@ -1,19 +1,12 @@
 from dataclasses import dataclass
 from time import perf_counter
 from typing import Hashable, Literal, Optional, Set
-from kidneylink.solution_validation import validate_solution
 
 import networkx as nx
 
-from kidneylink.exact_solver import (
-    ExactSolution,
-    solve_exact,
-)
-
-from kidneylink.randomized_solver import (
-    RandomizedResult,
-    solve_randomized,
-)
+from kidneylink.exact_solver import ExactSolution, solve_exact
+from kidneylink.randomized_solver import RandomizedResult, solve_randomized
+from kidneylink.solution_validation import validate_solution
 
 
 SolverMethod = Literal["exact", "randomized"]
@@ -28,7 +21,6 @@ class KidneyLinkResult:
     target: int
     maximum_patients: Optional[int]
     elapsed_seconds: float
-
     exact_solution: Optional[ExactSolution] = None
     randomized_result: Optional[RandomizedResult] = None
 
@@ -48,8 +40,9 @@ def _validate_input(
     max_cycle_length: int,
     max_path_length: int,
     method: SolverMethod,
+    repetitions: int,
 ) -> None:
-    """Validate the graph and solver parameters."""
+    """Validate graph structure and solver parameters."""
 
     if not isinstance(graph, nx.DiGraph):
         raise TypeError("Graph must be a NetworkX DiGraph.")
@@ -65,43 +58,47 @@ def _validate_input(
             "Method must be either 'exact' or 'randomized'."
         )
 
+    if method == "randomized" and repetitions <= 0:
+        raise ValueError("Repetitions must be positive.")
+
     if not altruistic_donors.issubset(graph.nodes):
         raise ValueError("Unknown altruistic donor.")
 
-    # Validate all altruistic donor vertices.
-    for donor in altruistic_donors:
-
-        if graph.nodes[donor].get("node_type") != "altruistic":
-            raise ValueError(
-                f"Invalid altruistic donor vertex: {donor}"
-            )
-
-        # Altruistic donors must only initiate exchange paths.
-        if graph.in_degree(donor) != 0:
-            raise ValueError(
-                f"Altruistic donor {donor} cannot have incoming edges."
-            )
-
-    # Validate graph vertex types.
+    # Check vertex types and consistency of the donor set.
     for vertex, data in graph.nodes(data=True):
+        node_type = data.get("node_type")
 
-        if data.get("node_type") not in ("pair", "altruistic"):
+        if node_type not in ("pair", "altruistic"):
             raise ValueError(
                 f"Invalid or missing node_type for vertex: {vertex}"
             )
 
-        if (
-            data.get("node_type") == "altruistic"
-            and vertex not in altruistic_donors
-        ):
+        if node_type == "altruistic":
+            if vertex not in altruistic_donors:
+                raise ValueError(
+                    f"Altruistic vertex {vertex} is missing "
+                    "from altruistic_donors."
+                )
+            if graph.in_degree(vertex) != 0:
+                raise ValueError(
+                    f"Altruistic donor {vertex} cannot have incoming edges."
+                )
+        elif vertex in altruistic_donors:
             raise ValueError(
-                f"Altruistic vertex {vertex} is missing "
-                "from altruistic_donors."
+                f"Patient-pair vertex {vertex} is incorrectly listed "
+                "as an altruistic donor."
             )
 
-    # Self-loops are not valid kidney exchange edges.
     if nx.number_of_selfloops(graph) > 0:
         raise ValueError("Self-loops are not allowed.")
+
+    # Every compatibility edge must terminate at a patient pair.
+    for donor_vertex, recipient_vertex in graph.edges:
+        if graph.nodes[recipient_vertex].get("node_type") != "pair":
+            raise ValueError(
+                f"Invalid compatibility edge: {donor_vertex} "
+                f"-> {recipient_vertex}. Recipients must be patient pairs."
+            )
 
 
 def solve_kidney_exchange(
@@ -115,39 +112,14 @@ def solve_kidney_exchange(
     seed: int = 42,
 ) -> KidneyLinkResult:
     """
-    Unified interface for the KidneyLink algorithms.
+    Unified interface for the exact and randomized KidneyLink algorithms.
 
-    Parameters
-    ----------
-    graph:
-        Directed kidney compatibility graph.
+    The exact method computes a maximum exchange and compares it with
+    the requested target.
 
-    altruistic_donors:
-        Set of altruistic donor vertices.
-
-    target:
-        Minimum number of patient-donor pairs to cover.
-
-    max_cycle_length:
-        Maximum number of vertices in an exchange cycle.
-
-    max_path_length:
-        Maximum number of edges in an altruistic path.
-
-    method:
-        "exact" for exhaustive optimization.
-        "randomized" for randomized FPT decision.
-
-    repetitions:
-        Number of independent colorings for randomized mode.
-
-    seed:
-        Base random seed for reproducibility.
-
-    Returns
-    -------
-    KidneyLinkResult
-        Unified decision and algorithm execution information.
+    The randomized method searches for a valid exchange covering at
+    least the target within the configured number of colorings.
+    A randomized NO is not a proof of infeasibility.
     """
 
     _validate_input(
@@ -157,11 +129,14 @@ def solve_kidney_exchange(
         max_cycle_length=max_cycle_length,
         max_path_length=max_path_length,
         method=method,
+        repetitions=repetitions,
     )
 
-    # Exact optimization mode.
-    if method == "exact":
+    # -----------------------------------------------------
+    # Exact optimization mode
+    # -----------------------------------------------------
 
+    if method == "exact":
         start = perf_counter()
 
         solution = solve_exact(
@@ -173,9 +148,7 @@ def solve_kidney_exchange(
 
         decision = solution.maximum_patients >= target
 
-        # Independently validate every positive result.
         if decision:
-
             is_valid = validate_solution(
                 graph=graph,
                 altruistic_donors=altruistic_donors,
@@ -200,7 +173,10 @@ def solve_kidney_exchange(
             exact_solution=solution,
         )
 
-    # Randomized FPT decision mode.
+    # -----------------------------------------------------
+    # Randomized FPT decision mode
+    # -----------------------------------------------------
+
     randomized = solve_randomized(
         graph=graph,
         altruistic_donors=altruistic_donors,

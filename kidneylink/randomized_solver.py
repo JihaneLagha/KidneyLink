@@ -1,18 +1,14 @@
-﻿
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from time import perf_counter
-from typing import Hashable, Optional, Set, List
+from typing import Hashable, List, Optional, Set
 
 import networkx as nx
 
 from kidneylink.color_coding import assign_random_colors
-
 from kidneylink.dynamic_programming import (
     solve_coloring_instance_with_witness,
 )
-
 from kidneylink.exact_solver import ExchangeStructure
-
 from kidneylink.solution_validation import validate_solution
 
 
@@ -24,12 +20,7 @@ class RandomizedResult:
     attempts: int
     elapsed_seconds: float
     successful_seed: Optional[int]
-
-    # Actual reconstructed exchange structures.
     structures: Optional[List[ExchangeStructure]] = None
-
-    # True only when the reconstructed solution passes
-    # independent solution validation.
     validation_passed: bool = False
 
     @property
@@ -39,7 +30,6 @@ class RandomizedResult:
     @property
     def patients_covered(self) -> int:
         """Return the total number of patients covered."""
-
         if not self.structures:
             return 0
 
@@ -59,26 +49,23 @@ def solve_randomized(
     base_seed: int = 42,
 ) -> RandomizedResult:
     """
-    Run the randomized color-coding algorithm with
-    actual solution reconstruction and independent validation.
+    Run randomized color-coding with witness reconstruction
+    and independent validation.
 
-    A YES result means that:
+    YES means a valid exchange covering at least target patient pairs
+    was reconstructed.
 
-    1. A feasible solution covering at least target patients
-       was reconstructed.
-    2. The reconstructed structures are vertex-disjoint.
-    3. Every exchange structure satisfies the graph constraints.
-    4. Independent solution validation passed.
-
-    A NO result means that no valid solution was found
-    within the configured number of random colorings.
-
-    A NO result is not an absolute proof of infeasibility.
+    NO means no valid witness was found within the repetition budget.
+    Because this is a randomized algorithm, NO is not an absolute proof
+    that no feasible exchange exists.
     """
 
     # -----------------------------------------------------
-    # 1. Validate input parameters
+    # 1. Validate inputs
     # -----------------------------------------------------
+
+    if not isinstance(graph, nx.DiGraph):
+        raise TypeError("Graph must be a NetworkX DiGraph.")
 
     if target <= 0:
         raise ValueError("Target must be positive.")
@@ -89,6 +76,61 @@ def solve_randomized(
     if max_cycle_length < 0 or max_path_length < 0:
         raise ValueError("Length limits cannot be negative.")
 
+    if not altruistic_donors.issubset(graph.nodes):
+        raise ValueError("Unknown altruistic donor.")
+
+    for vertex, data in graph.nodes(data=True):
+        node_type = data.get("node_type")
+
+        if node_type not in ("pair", "altruistic"):
+            raise ValueError(
+                f"Invalid or missing node_type for vertex: {vertex}"
+            )
+
+        if node_type == "altruistic":
+            if vertex not in altruistic_donors:
+                raise ValueError(
+                    f"Altruistic vertex {vertex} is missing "
+                    "from altruistic_donors."
+                )
+            if graph.in_degree(vertex) != 0:
+                raise ValueError(
+                    f"Altruistic donor {vertex} cannot have incoming edges."
+                )
+        elif vertex in altruistic_donors:
+            raise ValueError(
+                f"Patient-pair vertex {vertex} is incorrectly listed "
+                "as an altruistic donor."
+            )
+
+    if nx.number_of_selfloops(graph) > 0:
+        raise ValueError("Self-loops are not allowed.")
+
+    for donor_vertex, recipient_vertex in graph.edges:
+        if graph.nodes[recipient_vertex].get("node_type") != "pair":
+            raise ValueError(
+                f"Invalid compatibility edge: {donor_vertex} "
+                f"-> {recipient_vertex}. Recipients must be patient pairs."
+            )
+
+    patient_pair_count = sum(
+        1
+        for _, data in graph.nodes(data=True)
+        if data.get("node_type") == "pair"
+    )
+
+    # No solution can cover more patient pairs than exist.
+    # Return a definite NO without spending randomized attempts.
+    if target > patient_pair_count:
+        return RandomizedResult(
+            decision=False,
+            attempts=0,
+            elapsed_seconds=0.0,
+            successful_seed=None,
+            structures=None,
+            validation_passed=False,
+        )
+
     start = perf_counter()
 
     # -----------------------------------------------------
@@ -96,7 +138,6 @@ def solve_randomized(
     # -----------------------------------------------------
 
     for attempt in range(repetitions):
-
         seed = base_seed + attempt
 
         coloring = assign_random_colors(
@@ -106,7 +147,7 @@ def solve_randomized(
         )
 
         # -------------------------------------------------
-        # 3. Find and reconstruct the actual exchanges
+        # 3. Find and reconstruct actual exchange structures
         # -------------------------------------------------
 
         structures = solve_coloring_instance_with_witness(
@@ -142,7 +183,7 @@ def solve_randomized(
             )
 
         # -------------------------------------------------
-        # 5. Return the validated solution
+        # 5. Return the validated YES result
         # -------------------------------------------------
 
         return RandomizedResult(
@@ -155,7 +196,7 @@ def solve_randomized(
         )
 
     # -----------------------------------------------------
-    # 6. No solution found within the repetition budget
+    # 6. No witness found within the repetition budget
     # -----------------------------------------------------
 
     return RandomizedResult(
