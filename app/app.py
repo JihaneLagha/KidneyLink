@@ -1,4 +1,4 @@
-﻿# --------------------------------------------------
+# --------------------------------------------------
 # PYTHON IMPORT PATH
 # --------------------------------------------------
 
@@ -30,7 +30,7 @@ from kidneylink.unified_solver import solve_kidney_exchange
 
 st.set_page_config(
     page_title="KidneyLink",
-    page_icon="ðŸ©º",
+    page_icon="🩺",
     layout="wide",
 )
 
@@ -293,7 +293,7 @@ def display_structures(structures):
             explanation = ""
 
         st.markdown(f"**Exchange {index}: {label}**")
-        st.markdown(" â†’ ".join(map(str, display_vertices)))
+        st.markdown(" → ".join(map(str, display_vertices)))
 
         if explanation:
             st.caption(explanation)
@@ -363,7 +363,7 @@ seed = st.sidebar.number_input(
 
 
 # --------------------------------------------------
-# MAIN APPLICATION â€“ NETWORK
+# MAIN APPLICATION – NETWORK
 # --------------------------------------------------
 
 kidney_graph = build_scenario(scenario)
@@ -489,7 +489,7 @@ if st.button("Run KidneyLink", type="primary"):
             display_graph(
                 kidney_graph,
                 structures=structures,
-                title="Compatibility Network â€“ Selected Exchange Structures",
+                title="Compatibility Network – Selected Exchange Structures",
             )
 
         # ------------------------------------------
@@ -565,6 +565,6 @@ if st.button("Run KidneyLink", type="primary"):
 
 st.markdown("---")
 st.caption(
-    "KidneyLink | CMPS641 â€“ Design and Analysis of Algorithms"
+    "KidneyLink | CMPS641 – Design and Analysis of Algorithms"
 )
 
