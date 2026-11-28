@@ -2,7 +2,10 @@
 import pytest
 
 from kidneylink.long_path import find_altruistic_path
-from kidneylink.long_path_fpt import find_altruistic_path_fpt
+from kidneylink.long_path_fpt import (
+    find_altruistic_path_fpt,
+    reconstruct_altruistic_path_fpt,
+)
 
 
 def make_graph():
@@ -133,4 +136,72 @@ def test_invalid_repetitions_rejected():
     with pytest.raises(ValueError):
         find_altruistic_path_fpt(
             g, {"A1"}, 1, repetitions=0
+        )
+
+
+def test_reconstructs_actual_altruistic_path():
+    g = make_graph()
+    g.add_edges_from([
+        ("A1", "P1"),
+        ("P1", "P2"),
+    ])
+
+    path = reconstruct_altruistic_path_fpt(
+        g, {"A1"}, 2, repetitions=100, seed=42
+    )
+
+    assert path == ("A1", "P1", "P2")
+
+
+def test_reconstructed_path_is_valid():
+    g = make_graph()
+    g.add_edges_from([
+        ("A1", "P1"),
+        ("P1", "P2"),
+        ("P2", "P3"),
+    ])
+
+    path = reconstruct_altruistic_path_fpt(
+        g, {"A1"}, 2, repetitions=100, seed=42
+    )
+
+    assert path is not None
+    assert len(path) == 3
+    assert len(set(path)) == 3
+    assert path[0] == "A1"
+
+    assert all(
+        g.has_edge(path[i], path[i + 1])
+        for i in range(len(path) - 1)
+    )
+
+
+def test_reconstructed_path_starts_with_valid_donor():
+    g = make_graph()
+    g.add_node("A2", node_type="altruistic")
+
+    g.add_edges_from([
+        ("A1", "P1"),
+        ("A2", "P2"),
+        ("P2", "P3"),
+    ])
+
+    path = reconstruct_altruistic_path_fpt(
+        g, {"A1", "A2"}, 2, repetitions=100, seed=42
+    )
+
+    assert path is not None
+    assert path[0] in {"A1", "A2"}
+    assert all(
+        g.nodes[v]["node_type"] == "pair"
+        for v in path[1:]
+    )
+
+
+def test_invalid_altruistic_donor_type_rejected():
+    g = make_graph()
+
+    with pytest.raises(ValueError):
+        find_altruistic_path_fpt(
+            g, {"P1"}, 1
         )

@@ -10,6 +10,14 @@ from kidneylink.colorful_structures import (
     find_colorful_altruistic_path,
 )
 
+from kidneylink.long_path_fpt import (
+    reconstruct_altruistic_path_fpt,
+)
+
+from kidneylink.long_cycle_fpt import (
+    reconstruct_long_directed_cycle,
+)
+
 from kidneylink.exact_solver import ExchangeStructure
 
 
@@ -62,189 +70,19 @@ def _validate_coloring(
         )
 
 
-def _has_altruistic_path_of_length(
-    graph: nx.DiGraph,
-    altruistic_donors: Set[Hashable],
-    length: int,
-) -> bool:
-    """Check for a simple altruistic path of exactly length edges."""
+def _seed_from_coloring(
+    coloring: Dict[Hashable, int],
+) -> int:
+    """Derive a reproducible seed from a vertex coloring."""
 
-    pair_vertices = {
-        v for v, data in graph.nodes(data=True)
-        if data.get("node_type") == "pair"
-    }
+    seed = 0
 
-    def search(current, visited, depth):
+    for index, color in enumerate(coloring.values()):
+        seed = (
+            seed + (index + 1) * (color + 1)
+        ) % (2**32)
 
-        if depth == length:
-            return True
-
-        for nxt in graph.successors(current):
-
-            if nxt not in pair_vertices or nxt in visited:
-                continue
-
-            if search(nxt, visited | {nxt}, depth + 1):
-                return True
-
-        return False
-
-    for donor in altruistic_donors:
-
-        if search(donor, {donor}, 0):
-            return True
-
-    return False
-
-
-def _find_altruistic_path_of_length(
-    graph: nx.DiGraph,
-    altruistic_donors: Set[Hashable],
-    length: int,
-) -> Optional[tuple]:
-    """Return a simple altruistic path of exactly length edges."""
-
-    pair_vertices = {
-        v for v, data in graph.nodes(data=True)
-        if data.get("node_type") == "pair"
-    }
-
-    def search(current, path, depth):
-
-        if depth == length:
-            return tuple(path)
-
-        for nxt in graph.successors(current):
-
-            if nxt not in pair_vertices or nxt in path:
-                continue
-
-            result = search(
-                nxt,
-                path + [nxt],
-                depth + 1,
-            )
-
-            if result is not None:
-                return result
-
-        return None
-
-    for donor in altruistic_donors:
-
-        result = search(
-            donor,
-            [donor],
-            0,
-        )
-
-        if result is not None:
-            return result
-
-    return None
-
-
-def _has_cycle_in_length_range(
-    graph: nx.DiGraph,
-    minimum_length: int,
-    maximum_length: int,
-) -> bool:
-    """Find a simple directed cycle within the specified edge range."""
-
-    pairs = {
-        v for v, data in graph.nodes(data=True)
-        if data.get("node_type") == "pair"
-    }
-
-    def search(start, current, visited, depth):
-
-        if graph.has_edge(current, start):
-            cycle_length = depth + 1
-
-            if (
-                cycle_length >= 2
-                and minimum_length <= cycle_length <= maximum_length
-            ):
-                return True
-
-        if depth >= maximum_length:
-            return False
-
-        for nxt in graph.successors(current):
-
-            if nxt not in pairs or nxt in visited:
-                continue
-
-            if search(
-                start,
-                nxt,
-                visited | {nxt},
-                depth + 1,
-            ):
-                return True
-
-        return False
-
-    for start in pairs:
-
-        if search(start, start, {start}, 0):
-            return True
-
-    return False
-
-
-def _find_cycle_in_length_range(
-    graph: nx.DiGraph,
-    minimum_length: int,
-    maximum_length: int,
-) -> Optional[tuple]:
-    """Return a simple directed cycle within the specified edge range."""
-
-    pairs = {
-        v for v, data in graph.nodes(data=True)
-        if data.get("node_type") == "pair"
-    }
-
-    for start in pairs:
-
-        def search(current, path):
-
-            depth = len(path) - 1
-
-            if graph.has_edge(current, start):
-
-                cycle_length = depth + 1
-
-                if (
-                    cycle_length >= 2
-                    and minimum_length <= cycle_length <= maximum_length
-                ):
-                    return tuple(path)
-
-            if depth >= maximum_length:
-                return None
-
-            for nxt in graph.successors(current):
-
-                if nxt not in pairs or nxt in path:
-                    continue
-
-                result = search(
-                    nxt,
-                    path + [nxt],
-                )
-
-                if result is not None:
-                    return result
-
-            return None
-
-        result = search(start, [start])
-
-        if result is not None:
-            return result
-
-    return None
+    return seed
 
 
 def solve_coloring_instance(
@@ -277,25 +115,45 @@ def solve_coloring_instance(
         target,
     )
 
-    # Special case 1: long altruistic path.
+    # -----------------------------------------------------
+    # Special case 1: long altruistic path
+    # -----------------------------------------------------
+
+    seed = _seed_from_coloring(coloring)
+
     if max_path_length >= target:
 
-        if _has_altruistic_path_of_length(
-            graph,
-            altruistic_donors,
-            target,
-        ):
+        path = reconstruct_altruistic_path_fpt(
+            graph=graph,
+            altruistic_donors=altruistic_donors,
+            target=target,
+            repetitions=100,
+            seed=seed,
+        )
+
+        if path is not None:
             return True
 
-    # Special case 2: long exchange cycle.
-    if max_cycle_length >= target:
+    # -----------------------------------------------------
+    # Special case 2: long directed cycle
+    # -----------------------------------------------------
 
-        if _has_cycle_in_length_range(
-            graph,
-            target,
-            max_cycle_length,
-        ):
+    minimum_cycle_length = max(2, target)
+
+    if max_cycle_length >= minimum_cycle_length:
+
+        cycle = reconstruct_long_directed_cycle(
+            graph=graph,
+            k=minimum_cycle_length,
+            path_repetitions=100,
+            partition_repetitions=100,
+            seed=seed + 1,
+            max_cycle_length=max_cycle_length,
+        )
+
+        if cycle is not None:
             return True
+
 
     # Apply reduced limits only after special cases.
     reduced_path_length = min(max_path_length, target - 1)
@@ -398,15 +256,19 @@ def solve_coloring_instance_with_witness(
     )
 
     # -----------------------------------------------------
-    # 2. Handle long altruistic paths
+    # 2. Handle long altruistic paths using randomized FPT
     # -----------------------------------------------------
+
+    seed = _seed_from_coloring(coloring)
 
     if max_path_length >= target:
 
-        path = _find_altruistic_path_of_length(
-            graph,
-            altruistic_donors,
-            target,
+        path = reconstruct_altruistic_path_fpt(
+            graph=graph,
+            altruistic_donors=altruistic_donors,
+            target=target,
+            repetitions=100,
+            seed=seed,
         )
 
         if path is not None:
@@ -419,15 +281,20 @@ def solve_coloring_instance_with_witness(
             ]
 
     # -----------------------------------------------------
-    # 3. Handle long exchange cycles
+    # 3. Handle long directed cycles using randomized FPT
     # -----------------------------------------------------
 
-    if max_cycle_length >= target:
+    minimum_cycle_length = max(2, target)
 
-        cycle = _find_cycle_in_length_range(
-            graph,
-            max(2, target),
-            max_cycle_length,
+    if max_cycle_length >= minimum_cycle_length:
+
+        cycle = reconstruct_long_directed_cycle(
+            graph=graph,
+            k=minimum_cycle_length,
+            path_repetitions=100,
+            partition_repetitions=100,
+            seed=seed + 1,
+            max_cycle_length=max_cycle_length,
         )
 
         if cycle is not None:

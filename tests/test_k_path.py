@@ -1,6 +1,6 @@
-﻿import networkx as nx
+import networkx as nx
 import pytest
-
+from kidneylink.k_path import find_directed_k_path
 from kidneylink.k_path import has_directed_k_path
 
 
@@ -76,3 +76,29 @@ def test_invalid_repetitions():
         has_directed_k_path(
             g, "A", "D", 3, 0
         )
+
+def test_reconstructs_directed_k_path():
+    g = make_graph()
+
+    result = find_directed_k_path(
+        g, "A", "C", 3, 100, 42
+    )
+
+    assert result == ("A", "B", "C")
+
+
+def test_reconstructed_path_has_exactly_k_vertices():
+    g = make_graph()
+
+    result = find_directed_k_path(
+        g, "A", "D", 4, 100, 42
+    )
+
+    assert result is not None
+    assert len(result) == 4
+    assert len(set(result)) == 4
+
+    assert all(
+        g.has_edge(result[i], result[i + 1])
+        for i in range(len(result) - 1)
+    )
